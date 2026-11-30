@@ -7,6 +7,7 @@ MIN_STEP_COST = 0.1
 # Enemy constants
 DEFAULT_SIGHT_RADIUS = 8
 REPLAN_INTERVAL = 3
+REACTION_DELAY = 1
 
 # Engine constants
 DECAY_INTERVAL = 5
