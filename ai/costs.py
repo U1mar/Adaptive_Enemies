@@ -1,7 +1,7 @@
 """Cost map building for adaptive enemies."""
 from __future__ import annotations
 from typing import Dict, Tuple, List, Optional
-
+from pathing import astar
 from grid import Grid, Position
 from learning import Tracker
 from game.constants import MIN_STEP_COST
@@ -45,58 +45,64 @@ def build_cost_map(tracker: Tracker, alpha: float, min_step_cost: float = MIN_ST
 
 
 def build_flank_targets(grid: Grid, prob_map: Dict[Position, float]) -> Optional[Position]:
-    """
-    Return the most likely tile near the exit-side of the hottest zone.
+    """Select a high-probability chokepoint in the hottest route zone."""
 
-    The hottest zone is the zone with the highest total probability.
-    The exit-side means the boundary tile of that zone closest to the exit zone (east).
-    """
     if not prob_map:
         return None
 
-    # Calculate heat per zone
-    zone_heat: Dict[str, float] = {'west': 0.0, 'middle': 0.0, 'east': 0.0}
+    # Calculate probability heat for each route zone.
+    zones = grid.get_zone_names()
+    if not zones:
+        return None
+
+    zone_heat = {zone: 0.0 for zone in zones}
+
     for pos, prob in prob_map.items():
         zone = grid.zone_of(pos)
-        zone_heat[zone] += prob
+        if zone in zone_heat:
+            zone_heat[zone] += prob
 
-    # Find hottest zone
     hottest_zone = max(zone_heat, key=zone_heat.get)
 
-    # Determine exit-side boundary of the hottest zone
-    # Exit is in the east, so we want the eastern boundary of the hottest zone
-    third = grid.width // 3
+    # Collect tiles belonging to actual generated routes.
+    route_tiles = {
+        tile
+        for route in grid.routes
+        for tile in route
+        if grid.zone_of(tile) == hottest_zone
+    }
 
-    if hottest_zone == 'west':
-        # East boundary of west zone
-        target_x = third - 1
-    elif hottest_zone == 'middle':
-        # East boundary of middle zone
-        target_x = 2 * third - 1
-    else:  # east zone
-        # East boundary of east zone (near exit)
-        target_x = grid.width - 2
+    # Prefer chokepoints in the hottest zone that can reach the exit.
+    candidates = []
 
-    # Find the most probable walkable tile near the exit-side boundary
-    best_pos = None
-    best_prob = -1.0
+    for pos in route_tiles:
+        if not grid.is_walkable(pos):
+            continue
 
-    # Search in a small window around the boundary
-    search_range = 3
-    for y in range(grid.height):
-        for x in range(max(0, target_x - search_range), min(grid.width, target_x + search_range + 1)):
-            pos = (x, y)
-            if grid.is_walkable(pos) and pos in prob_map:
-                if prob_map[pos] > best_prob:
-                    best_prob = prob_map[pos]
-                    best_pos = pos
+        if len(grid.neighbors(pos)) > 2:
+            continue
 
-    # If no tile found in prob_map near boundary, find any walkable tile near boundary
-    if best_pos is None:
-        for y in range(grid.height):
-            for x in range(max(0, target_x - search_range), min(grid.width, target_x + search_range + 1)):
-                pos = (x, y)
-                if grid.is_walkable(pos):
-                    return pos
+        path, _ = astar(grid, pos, grid.exit)
 
-    return best_pos
+        if path:
+            probability = prob_map.get(pos, 0.0)
+            candidates.append((pos, probability, len(path)))
+
+    if candidates:
+        return max(candidates, key=lambda item: item[1] - 0.01 * item[2])[0]
+
+    # Fallback: highest-probability reachable tile in the hottest zone.
+    fallback = []
+
+    for pos in prob_map:
+        if grid.is_walkable(pos) and grid.zone_of(pos) == hottest_zone:
+            path, _ = astar(grid, pos, grid.exit)
+            if path:
+                fallback.append((pos, prob_map[pos], len(path)))
+
+    if fallback:
+        return max(fallback, key=lambda item: item[1] - 0.01 * item[2])[0]
+
+    return None
+
+    

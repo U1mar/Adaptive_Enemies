@@ -102,6 +102,7 @@ class Enemy:
                 self.position = self._patrol_step(grid, tracker, alpha)
                 return self.position
 
+        
         elif self.state == EnemyState.CHASE:
             if not self._can_see_player(grid, player_pos):
                 self.state = EnemyState.PATROL
@@ -111,31 +112,28 @@ class Enemy:
                 self.position = self._patrol_step(grid, tracker, alpha)
                 return self.position
 
-            # Wait for the configured reaction delay before chasing.
+            # Apply reaction delay before moving toward the player.
+            delayed = False
             if self.reaction_counter < self.reaction_delay:
                 self.reaction_counter += 1
-                
+                delayed = True
 
             self.target = player_pos
             self.replan_counter += 1
-            cost_map = build_cost_map(tracker, alpha)
 
             if self.replan_counter >= self.replan_interval or not self.path:
                 self._replan_chase(grid, tracker, alpha)
                 self.replan_counter = 0
 
+            if delayed:
+                return self.position
+
             if self.path:
                 self.position = self.path.pop(0)
                 return self.position
 
-            # No path found: remain in place.
             return self.position
 
-        elif self.state == EnemyState.FLANK:
-            # Flanker-specific logic is handled in the Flanker subclass.
-            pass
-
-        return self.position
 
     def _patrol_step(self, grid: Grid, tracker: Tracker, alpha: float) -> Position:
         """Move one step along patrol route. To be overridden by subclasses."""

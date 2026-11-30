@@ -644,7 +644,7 @@ def generate_level(level_number: int, seed: int) -> Level:
 def get_level_config(level: int) -> dict:
     """Get difficulty config for a level (legacy compatibility)."""
     configs = {
-        1: {"num_patrollers": 2, "num_flankers": 1, "alpha": 1.5, "sight_radius": 8, "decay_rate": 0.95, "decay_interval": 5, "max_turns": 500},
+        1: {"num_patrollers": 1, "num_flankers": 0, "alpha": 1.5, "sight_radius": 3, "decay_rate": 0.95, "decay_interval": 5, "max_turns": 500},
         2: {"num_patrollers": 3, "num_flankers": 1, "alpha": 2.0, "sight_radius": 8, "decay_rate": 0.92, "decay_interval": 5, "max_turns": 600},
         3: {"num_patrollers": 3, "num_flankers": 2, "alpha": 2.5, "sight_radius": 9, "decay_rate": 0.90, "decay_interval": 4, "max_turns": 800},
         4: {"num_patrollers": 2, "num_flankers": 2, "alpha": 2.25, "sight_radius": 7, "decay_rate": 0.93, "decay_interval": 5, "max_turns": 600},
