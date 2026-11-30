@@ -86,3 +86,18 @@ RandomBot survives slightly longer than FixedRouteBot (11.4 vs 9.0 turns) due to
 - play_round (uses step internally)
 - Patrol adjacency (A*-connected waypoints yield adjacent steps)
 - Symmetric capture (player→enemy, enemy→player, swap, no-capture adjacent)
+
+
+### Batch Experiment Update — December 1, 2026
+
+The batch experiment was rerun using 3 seeds and 20 rounds per bot across all 4 levels and 9 bot archetypes.
+
+The experiment generated updated results in `results/results.csv` and refreshed the following visualizations:
+
+- Capture rate comparison
+- Prediction accuracy
+- Route usage
+
+The route-zone distance caching optimization significantly reduced the runtime of the batch experiment.
+
+**Note:** The current batch summary compares rounds 1–10 against rounds 21–30. Since this run contains only 20 rounds, the second comparison is empty. The generated CSV and plots should be used for analysis; the empty 21–30 comparison should not be interpreted as a learning failure.

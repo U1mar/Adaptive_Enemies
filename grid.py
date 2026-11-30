@@ -23,6 +23,7 @@ class Grid:
     routes: List[List[Position]] = field(default_factory=list)
     # Cache for route-based zone mapping
     _route_zone_cache: Dict[Position, int] = field(default_factory=dict, init=False)
+    _route_distance_maps: List[Dict[Position, int]] = field(default_factory=list, init=False)
 
     def in_bounds(self, p: Position) -> bool:
         x, y = p
@@ -104,36 +105,44 @@ class Grid:
         """Return zone name based on nearest route (route_0, route_1, route_2).
         Falls back to corridor-based detection if no routes are defined.
         """
-        # Use route-based zones if routes are available
+       
+        # Use cached multi-source BFS maps for route-based zones.
         if self.routes:
-            # Check cache first
             if p in self._route_zone_cache:
-                route_idx = self._route_zone_cache[p]
-                return f'route_{route_idx}'
+                return f'route_{self._route_zone_cache[p]}'
 
-            # Find nearest route
-            min_dist = float('inf')
-            nearest_route = 0
-            found_any = False
-            for i, route in enumerate(self.routes):
-                if not route:
-                    continue
-                # Find minimum path distance from position to any tile on this route
-                distances = [self.path_distance(p, tile) for tile in route]
-                valid_distances = [d for d in distances if d is not None]
-                if not valid_distances:
-                    # This route has no reachable tiles from position p
-                    continue
-                route_dist = min(valid_distances)
-                if route_dist < min_dist:
-                    min_dist = route_dist
-                    nearest_route = i
-                    found_any = True
+            # Build one distance map per route, only once.
+            if len(self._route_distance_maps) != len(self.routes):
+                self._route_distance_maps = []
 
-            if not found_any:
-                # No route reachable from this position - fall back to corridor-based detection
-                pass  # Will continue to fallback logic below
-            else:
+                for route in self.routes:
+                    distances: Dict[Position, int] = {}
+                    queue = deque()
+
+                    for tile in route:
+                        if self.is_walkable(tile) and tile not in distances:
+                            distances[tile] = 0
+                            queue.append(tile)
+
+                    while queue:
+                        current = queue.popleft()
+
+                        for neighbor in self.neighbors(current):
+                            if neighbor not in distances:
+                                distances[neighbor] = distances[current] + 1
+                                queue.append(neighbor)
+
+                    self._route_distance_maps.append(distances)
+
+            # Select the nearest reachable route.
+            route_distances = [
+                (distances[p], i)
+                for i, distances in enumerate(self._route_distance_maps)
+                if p in distances
+            ]
+
+            if route_distances:
+                _, nearest_route = min(route_distances)
                 self._route_zone_cache[p] = nearest_route
                 return f'route_{nearest_route}'
 
