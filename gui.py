@@ -4,7 +4,7 @@ from __future__ import annotations
 import os
 import sys
 import random
-from typing import Tuple, Optional, List
+from typing import Tuple, Optional, List, Dict
 
 try:
     import pygame
@@ -56,6 +56,44 @@ MOVE_KEYS = {
 # UI toggle keys
 TOGGLE_HEATMAP = pygame.K_h
 TOGGLE_PATH_COMPARISON = pygame.K_p
+
+
+# ============================================================
+# SPRITE LOADING (optional pixel-art assets)
+# ============================================================
+
+_SPRITE_NAMES = [
+    "wall", "floor", "start", "vault", "exit",
+    "player", "enemy_patrol", "enemy_chase", "enemy_flank"
+]
+
+def load_sprite(name: str, size: int, cache: Dict[str, "pygame.Surface"]) -> Optional["pygame.Surface"]:
+    """
+    Load a sprite from assets/<name>.png and scale to size x size.
+    Returns the cached surface if already loaded, None if file doesn't exist.
+    """
+    if name in cache:
+        return cache[name]
+
+    path = os.path.join(os.path.dirname(__file__), "assets", f"{name}.png")
+    if not os.path.exists(path):
+        cache[name] = None  # Cache the miss to avoid repeated filesystem checks
+        return None
+
+    try:
+        surface = pygame.image.load(path).convert_alpha()
+        if surface.get_width() != size or surface.get_height() != size:
+            surface = pygame.transform.smoothscale(surface, (size, size))
+        cache[name] = surface
+        return surface
+    except pygame.error:
+        cache[name] = None
+        return None
+
+
+def init_sprite_cache() -> Dict[str, Optional["pygame.Surface"]]:
+    """Initialize empty sprite cache."""
+    return {name: None for name in _SPRITE_NAMES}
 
 
 def compute_optimal_path(grid: Grid) -> List[Position]:
@@ -318,8 +356,10 @@ def window_size(grid: Grid) -> Tuple[int, int]:
     return map_w + PANEL_W, map_h
 
 
-def draw_map(screen: "pygame.Surface", game: Game) -> None:
-    """Draw the map tiles: walls, floor, start, vault (if no key), exit."""
+def draw_map(screen: "pygame.Surface", game: Game, sprites: Optional[Dict[str, Optional["pygame.Surface"]]] = None) -> None:
+    """Draw the map tiles: walls, floor, start, vault (if no key), exit.
+    Uses sprites if provided and available, otherwise falls back to colored shapes.
+    """
     grid = game.grid
     got_key = game.got_key
     for y in range(grid.height):
@@ -328,23 +368,45 @@ def draw_map(screen: "pygame.Surface", game: Game) -> None:
             rect = pygame.Rect(x * TILE, y * TILE, TILE, TILE)
 
             if pos in grid.walls:
-                pygame.draw.rect(screen, COL_WALL, rect)
+                sprite = sprites.get("wall") if sprites else None
+                if sprite:
+                    screen.blit(sprite, rect)
+                else:
+                    pygame.draw.rect(screen, COL_WALL, rect)
             else:
-                pygame.draw.rect(screen, COL_FLOOR, rect)
+                sprite = sprites.get("floor") if sprites else None
+                if sprite:
+                    screen.blit(sprite, rect)
+                else:
+                    pygame.draw.rect(screen, COL_FLOOR, rect)
                 # Special tiles
                 if pos == grid.start:
-                    pygame.draw.rect(screen, COL_START, rect)
+                    sprite = sprites.get("start") if sprites else None
+                    if sprite:
+                        screen.blit(sprite, rect)
+                    else:
+                        pygame.draw.rect(screen, COL_START, rect)
                 elif pos == grid.vault and not got_key:
-                    pygame.draw.rect(screen, COL_VAULT, rect)
+                    sprite = sprites.get("vault") if sprites else None
+                    if sprite:
+                        screen.blit(sprite, rect)
+                    else:
+                        pygame.draw.rect(screen, COL_VAULT, rect)
                 elif pos == grid.exit:
-                    pygame.draw.rect(screen, COL_EXIT, rect)
+                    sprite = sprites.get("exit") if sprites else None
+                    if sprite:
+                        screen.blit(sprite, rect)
+                    else:
+                        pygame.draw.rect(screen, COL_EXIT, rect)
 
             # Grid lines (subtle)
             pygame.draw.rect(screen, (25, 28, 38), rect, 1)
 
 
-def draw_entities(screen: "pygame.Surface", game: Game, player_pos: Position) -> None:
-    """Draw entities: player (cyan circle), enemies (colored circles with state letter)."""
+def draw_entities(screen: "pygame.Surface", game: Game, player_pos: Position, sprites: Optional[Dict[str, Optional["pygame.Surface"]]] = None) -> None:
+    """Draw entities: player (cyan circle), enemies (colored circles with state letter).
+    Uses sprites if provided and available, otherwise falls back to colored shapes.
+    """
     font = pygame.font.Font(None, 18)
 
     # Player
@@ -354,24 +416,44 @@ def draw_entities(screen: "pygame.Surface", game: Game, player_pos: Position) ->
         TILE - 8,
         TILE - 8
     )
-    pygame.draw.ellipse(screen, COL_PLAYER, player_rect)
+    player_sprite = sprites.get("player") if sprites else None
+    if player_sprite:
+        # Center the sprite in the tile
+        sprite_rect = player_sprite.get_rect(center=player_rect.center)
+        screen.blit(player_sprite, sprite_rect)
+    else:
+        pygame.draw.ellipse(screen, COL_PLAYER, player_rect)
 
-    # Enemies with state letters
+    # Enemies with state letters / sprites
     for i, enemy in enumerate(game.enemies):
-        color = COL_ENEMIES[i % len(COL_ENEMIES)]
         enemy_rect = pygame.Rect(
             enemy.position[0] * TILE + 4,
             enemy.position[1] * TILE + 4,
             TILE - 8,
             TILE - 8
         )
-        pygame.draw.ellipse(screen, color, enemy_rect)
 
-        # Draw state letter in center: P=Patrol, C=Chase, F=Flank
-        state_char = enemy.state.value[0].upper()  # 'P', 'C', or 'F'
-        text = font.render(state_char, True, (255, 255, 255))
-        text_rect = text.get_rect(center=enemy_rect.center)
-        screen.blit(text, text_rect)
+        # Choose sprite based on enemy state
+        if enemy.state.value == "patrol":
+            enemy_sprite = sprites.get("enemy_patrol") if sprites else None
+        elif enemy.state.value == "chase":
+            enemy_sprite = sprites.get("enemy_chase") if sprites else None
+        elif enemy.state.value == "flank":
+            enemy_sprite = sprites.get("enemy_flank") if sprites else None
+        else:
+            enemy_sprite = None
+
+        if enemy_sprite:
+            sprite_rect = enemy_sprite.get_rect(center=enemy_rect.center)
+            screen.blit(enemy_sprite, sprite_rect)
+        else:
+            color = COL_ENEMIES[i % len(COL_ENEMIES)]
+            pygame.draw.ellipse(screen, color, enemy_rect)
+            # Draw state letter in center: P=Patrol, C=Chase, F=Flank
+            state_char = enemy.state.value[0].upper()  # 'P', 'C', or 'F'
+            text = font.render(state_char, True, (255, 255, 255))
+            text_rect = text.get_rect(center=enemy_rect.center)
+            screen.blit(text, text_rect)
 
 
 def draw_panel(screen: "pygame.Surface", game: Game) -> None:
@@ -566,6 +648,9 @@ def run(level: int = 1, seed: Optional[int] = None) -> None:
     if is_headless:
         pygame.display.init()
 
+    # Initialize sprite cache (loads from assets/ if present)
+    sprites = init_sprite_cache()
+
     # Build level entries for menu
     level_entries = build_menu_level_entries()
 
@@ -703,8 +788,8 @@ def run(level: int = 1, seed: Optional[int] = None) -> None:
         else:
             # Game screen
             screen.fill(COL_FLOOR)
-            draw_map(screen, game)
-            draw_entities(screen, game, player_pos)
+            draw_map(screen, game, sprites)
+            draw_entities(screen, game, player_pos, sprites)
 
             # Draw heatmap overlay if enabled
             if show_heatmap:
@@ -780,6 +865,9 @@ def run_headless_simulation(level: int = 1, seed: Optional[int] = None, num_step
     pygame.init()
     pygame.display.init()
 
+    # Initialize sprite cache (loads from assets/ if present)
+    sprites = init_sprite_cache()
+
     game = make_game(level, seed)
     w, h = window_size(game.grid)
     screen = pygame.Surface((w, h))
@@ -813,8 +901,8 @@ def run_headless_simulation(level: int = 1, seed: Optional[int] = None, num_step
 
         # Draw (just to verify no crashes)
         screen.fill(COL_FLOOR)
-        draw_map(screen, game)
-        draw_entities(screen, game, player_pos)
+        draw_map(screen, game, sprites)
+        draw_entities(screen, game, player_pos, sprites)
         draw_status_bar(screen, game, player_pos)
         draw_panel(screen, game)
 
